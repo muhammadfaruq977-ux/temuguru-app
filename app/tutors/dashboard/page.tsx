@@ -4,10 +4,11 @@ import { Role } from '@prisma/client';
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { Calendar, LogOut, CheckCircle, CreditCard, ShieldCheck, User, Wallet, BookOpen, Clock, Banknote, Image as ImageIcon, Settings, AlertCircle, FileCheck, ArrowRight } from "lucide-react";
+import { Calendar, LogOut, CheckCircle, CreditCard, ShieldCheck, User, Wallet, BookOpen, Clock, Banknote, Image as ImageIcon, Settings, AlertCircle, FileCheck, ArrowRight, Plus } from "lucide-react";
 import { createClient } from "@/utils/supabase/server";
 import SidebarMenu from "@/components/SidebarMenu";
 import PushNotificationButton from "@/components/PushNotificationButton";
+import SubmitButton from "@/components/SubmitButton";
 
 // FUNGSI LOGOUT SUPABASE AUTH
 async function handleTutorLogout() {
@@ -189,9 +190,12 @@ export default async function TutorDashboardPage() {
               
               <div className="mt-auto pt-4 border-t border-slate-100">
                 <form action={handleTutorLogout} className="w-full">
-                  <button type="submit" className="w-full bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold p-3.5 rounded-2xl transition-all border border-red-100 flex items-center justify-center gap-2 cursor-pointer shadow-2xs">
+                  <SubmitButton
+                    loadingText="Keluar..."
+                    className="w-full bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold p-3.5 rounded-2xl transition-all border border-red-100 flex items-center justify-center gap-2 cursor-pointer shadow-2xs"
+                  >
                     <LogOut className="w-4 h-4" /> Keluar
-                  </button>
+                  </SubmitButton>
                 </form>
               </div>
             </SidebarMenu>
@@ -271,9 +275,17 @@ export default async function TutorDashboardPage() {
 
         {/* DAFTAR JADWAL / RIWAYAT MENGAJAR */}
         <div className="space-y-6">
-          <div className="bg-white/90 backdrop-blur-md p-6 rounded-3xl border border-slate-100 shadow-xl shadow-blue-900/5">
-            <h2 className="text-xl font-black text-slate-900">Riwayat & Jadwal Mengajar</h2>
-            <p className="text-xs text-slate-500 font-medium mt-0.5">Kelola sesi bimbingan belajar dan pantau status pencairan honorarium Anda.</p>
+          <div className="bg-white/90 backdrop-blur-md p-6 rounded-3xl border border-slate-100 shadow-xl shadow-blue-900/5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-black text-slate-900">Riwayat & Jadwal Mengajar</h2>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">Kelola sesi bimbingan belajar dan pantau status pencairan honorarium Anda.</p>
+            </div>
+            <Link
+              href="/tutors/dashboard/schedule"
+              className="inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-5 py-3.5 rounded-2xl shadow-lg shadow-blue-600/20 transition-all hover:-translate-y-0.5 shrink-0 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> Tambah Jadwal
+            </Link>
           </div>
           
           {tutor.bookings.length === 0 ? (
@@ -370,6 +382,18 @@ export default async function TutorDashboardPage() {
         </div>
 
       </div>
+
+      {/* FLOATING PLUS BUTTON MOBILE (PINTASAN ATUR JADWAL) */}
+      <Link
+        href="/tutors/dashboard/schedule"
+        aria-label="Tambah Jadwal Mengajar"
+        className="md:hidden fixed bottom-24 right-6 z-50 bg-blue-600 hover:bg-blue-700 text-white p-4 rounded-full shadow-2xl flex items-center justify-center transition-all duration-300 hover:scale-110 group cursor-pointer"
+      >
+        <Plus className="w-7 h-7" />
+        <span className="absolute right-full mr-3 bg-white text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl shadow-lg border border-slate-100 opacity-0 group-hover:opacity-100 transition-opacity duration-300 whitespace-nowrap pointer-events-none">
+          Tambah Jadwal
+        </span>
+      </Link>
 
       {/* FLOATING WHATSAPP BUTTON (POJOK KANAN BAWAH) */}
       <a 

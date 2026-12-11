@@ -2,8 +2,13 @@ import { GraduationCap } from "lucide-react";
 
 export default function Loading() {
   return (
-    <div className="bg-slate-50 min-h-screen flex flex-col items-center justify-center relative overflow-hidden font-sans">
+    <div className="fixed inset-0 z-[100] bg-slate-50/95 backdrop-blur-xs flex flex-col items-center justify-center overflow-hidden font-sans">
       
+      {/* Garis Progress Bar di Bagian Paling Atas Layar */}
+      <div className="fixed top-0 left-0 right-0 h-1 bg-blue-100 overflow-hidden z-[110]">
+        <div className="h-full bg-blue-600 w-1/2 animate-[pulse_1s_ease-in-out_infinite] rounded-r-full"></div>
+      </div>
+
       {/* Ornamen Latar Belakang (Menyesuaikan dengan Tema Utama) */}
       <div className="absolute top-1/4 left-1/4 w-[400px] h-[400px] bg-blue-400/20 rounded-full blur-[100px] pointer-events-none"></div>
       <div className="absolute bottom-1/4 right-1/4 w-[400px] h-[400px] bg-purple-400/15 rounded-full blur-[100px] pointer-events-none"></div>

@@ -4,6 +4,9 @@ import Link from "next/link";
 import { ArrowLeft, Save, User, CreditCard, DollarSign, AlertCircle, FileText, MapPin, GraduationCap, ShieldCheck, FileCheck, Upload, ExternalLink, Camera } from "lucide-react";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/utils/supabase/server";
+import CurrencyInput from "@/components/CurrencyInput";
+import ValidatedFileInput from "@/components/ValidatedFileInput";
+import SubmitButton from "@/components/SubmitButton";
 
 // 1. Import library Cloudinary (Menggantikan fs/promises lokal)
 import { v2 as cloudinary } from "cloudinary";
@@ -59,7 +62,10 @@ async function updateProfile(formData: FormData) {
   const bio = formData.get("bio") as string;
   const location = formData.get("location") as string;
   const education = formData.get("education") as string;
-  const bank_account = formData.get("bank_account") as string;
+  const bank_name = (formData.get("bank_name") as string || "").trim();
+  const account_number = (formData.get("account_number") as string || "").trim();
+  const account_holder = (formData.get("account_holder") as string || "").trim();
+  const bank_account = `${bank_name} - ${account_number} a.n. ${account_holder}`;
   const price_per_hour = parseInt(formData.get("price_per_hour") as string) || 0;
 
   // Tangkap file dari input type="file"
@@ -126,6 +132,22 @@ export default async function TutorProfilePage() {
     redirect("/tutors/login?error=profile_not_found");
   }
 
+  // Memecah data bank_account lama menjadi 3 kolom terpisah
+  let defaultBankName = "";
+  let defaultAccountNumber = "";
+  let defaultAccountHolder = "";
+
+  if (tutor.bank_account) {
+    const match = tutor.bank_account.match(/^([A-Za-z0-9\s]+?)\s*(?:-|\s)\s*(\d+)\s*(?:a\.?n\.?\s*(.+))?$/i);
+    if (match) {
+      defaultBankName = match[1]?.trim() || "";
+      defaultAccountNumber = match[2]?.trim() || "";
+      defaultAccountHolder = match[3]?.trim() || "";
+    } else {
+      defaultBankName = tutor.bank_account;
+    }
+  }
+
   return (
     <div className="bg-slate-50 min-h-screen font-sans text-slate-800 selection:bg-blue-600 selection:text-white overflow-x-hidden relative pb-20">
       
@@ -162,7 +184,7 @@ export default async function TutorProfilePage() {
         )}
 
         {/* FORM UPLOAD MULTIPART */}
-        <form action={updateProfile} className="space-y-6">
+        <form action={updateProfile} encType="multipart/form-data" className="space-y-6">
           
           {/* SEKSI 1: UPLOAD DOKUMEN VERIFIKASI (KTP & IJAZAH) */}
           <div className="bg-white/90 backdrop-blur-md border border-slate-100 rounded-[2.5rem] p-6 md:p-10 shadow-xl shadow-blue-900/5 space-y-6">
@@ -188,13 +210,13 @@ export default async function TutorProfilePage() {
                   </div>
                 )}
 
-                <input 
-                  type="file" 
-                  name="ktpFile" 
-                  accept="image/*,.pdf" 
+                <ValidatedFileInput
+                  name="ktpFile"
+                  accept="image/*,.pdf"
+                  maxSizeMB={1}
+                  helperText="Pilih file foto KTP dari galeri/HP Anda (Maks. 1 MB)."
                   className="w-full text-xs text-slate-500 file:mr-3 file:py-3 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer bg-slate-50 border border-slate-200 rounded-2xl"
                 />
-                <p className="text-[10px] text-slate-400 font-medium">Pilih file foto KTP dari galeri/HP Anda.</p>
               </div>
 
               {/* Tombol Upload Ijazah */}
@@ -212,13 +234,13 @@ export default async function TutorProfilePage() {
                   </div>
                 )}
 
-                <input 
-                  type="file" 
-                  name="ijazahFile" 
-                  accept="image/*,.pdf" 
+                <ValidatedFileInput
+                  name="ijazahFile"
+                  accept="image/*,.pdf"
+                  maxSizeMB={1}
+                  helperText="Pilih file foto Ijazah dari galeri/HP Anda (Maks. 1 MB)."
                   className="w-full text-xs text-slate-500 file:mr-3 file:py-3 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer bg-slate-50 border border-slate-200 rounded-2xl"
                 />
-                <p className="text-[10px] text-slate-400 font-medium">Pilih file foto Ijazah dari galeri/HP Anda.</p>
               </div>
 
             </div>
@@ -238,12 +260,13 @@ export default async function TutorProfilePage() {
 
               <div>
                 <label className="text-[11px] font-black text-slate-700 uppercase tracking-wider flex items-center gap-1.5 mb-2">
-                  <Camera className="w-3.5 h-3.5 text-blue-600" /> Ganti Foto Profil
+                  <Camera className="w-3.5 h-3.5 text-blue-600" /> Ganti Foto Profil (Maks. 1 MB)
                 </label>
-                <input 
-                  type="file" 
-                  name="photoFile" 
-                  accept="image/*" 
+                <ValidatedFileInput
+                  name="photoFile"
+                  accept="image/*"
+                  maxSizeMB={1}
+                  helperText="Format JPG/PNG, maksimal ukuran 1 MB."
                   className="w-full text-xs text-slate-500 file:mr-3 file:py-3 file:px-4 file:rounded-2xl file:border-0 file:text-xs file:font-bold file:bg-slate-800 file:text-white hover:file:bg-slate-900 cursor-pointer bg-slate-50 border border-slate-200 rounded-2xl"
                 />
               </div>
@@ -275,29 +298,54 @@ export default async function TutorProfilePage() {
           <div className="bg-white/90 backdrop-blur-md border border-slate-100 rounded-[2.5rem] p-6 md:p-10 shadow-xl shadow-blue-900/5 space-y-6">
             <h2 className="text-lg font-black text-slate-900 border-b border-slate-100 pb-3">Tarif & Rekening Pencairan</h2>
             
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="space-y-6">
               <div>
                 <label className="text-[11px] font-black text-slate-700 uppercase tracking-wider flex items-center gap-1.5 mb-2">
                   <DollarSign className="w-3.5 h-3.5 text-blue-600" /> Tarif Mengajar (Per Jam)
                 </label>
                 <div className="relative">
                   <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">Rp</span>
-                  <input type="number" name="price_per_hour" defaultValue={tutor.price_per_hour} required min="0" className="w-full text-sm font-black p-3.5 pl-12 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-blue-500 focus:bg-white outline-none transition-all" />
+                  <CurrencyInput
+                    name="price_per_hour"
+                    defaultValue={tutor.price_per_hour}
+                    required
+                    placeholder="Contoh: 75.000"
+                    className="w-full text-sm font-black p-3.5 pl-12 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-blue-500 focus:bg-white outline-none transition-all"
+                  />
                 </div>
               </div>
 
-              <div>
-                <label className="text-[11px] font-black text-slate-700 uppercase tracking-wider flex items-center gap-1.5 mb-2">
-                  <CreditCard className="w-3.5 h-3.5 text-blue-600" /> Rekening Bank
-                </label>
-                <input type="text" name="bank_account" defaultValue={tutor.bank_account || ""} placeholder="Contoh: BCA 554554 a.n Nama" required className="w-full text-sm font-medium p-3.5 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-blue-500 focus:bg-white outline-none transition-all" />
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="text-[11px] font-black text-slate-700 uppercase tracking-wider flex items-center gap-1.5 mb-2">
+                    <CreditCard className="w-3.5 h-3.5 text-blue-600" /> Nama Bank
+                  </label>
+                  <input type="text" name="bank_name" defaultValue={defaultBankName} placeholder="Contoh: BCA" required className="w-full text-sm font-medium p-3.5 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-blue-500 focus:bg-white outline-none transition-all" />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-black text-slate-700 uppercase tracking-wider flex items-center gap-1.5 mb-2">
+                    <CreditCard className="w-3.5 h-3.5 text-blue-600" /> Nomor Rekening
+                  </label>
+                  <input type="text" inputMode="numeric" name="account_number" defaultValue={defaultAccountNumber} placeholder="Contoh: 554554" required className="w-full text-sm font-medium p-3.5 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-blue-500 focus:bg-white outline-none transition-all" />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-black text-slate-700 uppercase tracking-wider flex items-center gap-1.5 mb-2">
+                    <User className="w-3.5 h-3.5 text-blue-600" /> Atas Nama
+                  </label>
+                  <input type="text" name="account_holder" defaultValue={defaultAccountHolder} placeholder="Contoh: Budi" required className="w-full text-sm font-medium p-3.5 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-blue-500 focus:bg-white outline-none transition-all" />
+                </div>
               </div>
             </div>
           </div>
 
-          <button type="submit" className="w-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold px-4 py-4 rounded-2xl shadow-xl shadow-blue-600/20 transition-all flex items-center justify-center gap-2 cursor-pointer hover:-translate-y-0.5">
+          <SubmitButton
+            loadingText="Menyimpan Perubahan..."
+            className="w-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold px-4 py-4 rounded-2xl shadow-xl shadow-blue-600/20 transition-all flex items-center justify-center gap-2 cursor-pointer hover:-translate-y-0.5"
+          >
             <Save className="w-5 h-5" /> Simpan Perubahan Profil & Berkas
-          </button>
+          </SubmitButton>
 
         </form>
       </div>

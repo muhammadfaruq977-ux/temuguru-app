@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import { Sparkles, ArrowLeft, CheckCircle2, LogIn, AlertCircle } from "lucide-react";
+import { Sparkles, ArrowLeft, ArrowRight, CheckCircle2, LogIn, AlertCircle, Loader2 } from "lucide-react";
 import TutorTermsModal from "@/components/TutorTermsModal";
+import CurrencyInput from "@/components/CurrencyInput";
 import { registerTutor } from "@/app/(public)/join/actions";
 
 interface JoinTutorFormProps {
@@ -15,20 +16,119 @@ export default function JoinTutorForm({ isSuccess, errorParam }: JoinTutorFormPr
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formElement, setFormElement] = useState<HTMLFormElement | null>(null);
 
+  // State Multi-Step & Validasi
+  const [step, setStep] = useState<number>(1);
+  const [stepError, setStepError] = useState<string>("");
+  const [photoError, setPhotoError] = useState<string>("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // State Step 1
+  const [name, setName] = useState("");
+  const [phoneWa, setPhoneWa] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [hasValidPhoto, setHasValidPhoto] = useState(false);
+
+  // State Step 2
+  const [pricePerHour, setPricePerHour] = useState<number>(0);
+  const [education, setEducation] = useState("");
+  const [experienceYears, setExperienceYears] = useState("");
+  const [location, setLocation] = useState("");
+
+  // State Step 3 (Pemisahan Rekening)
+  const [bankName, setBankName] = useState("");
+  const [accountNumber, setAccountNumber] = useState("");
+  const [accountHolder, setAccountHolder] = useState("");
+
+  useEffect(() => {
+    setIsSubmitting(false);
+  }, [isSuccess, errorParam]);
+
+  // Validasi Foto Maksimal 1 MB
+  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setPhotoError("");
+    const file = e.target.files?.[0];
+
+    if (!file) {
+      setHasValidPhoto(false);
+      return;
+    }
+
+    const maxSize = 1 * 1024 * 1024; // 1 MB
+    if (file.size > maxSize) {
+      const sizeInMB = (file.size / (1024 * 1024)).toFixed(2);
+      setPhotoError(`Ukuran foto terlalu besar (${sizeInMB} MB). Maksimal ukuran foto adalah 1 MB.`);
+      e.target.value = "";
+      setHasValidPhoto(false);
+      return;
+    }
+
+    setHasValidPhoto(true);
+  };
+
+  // Navigasi ke Step Berikutnya
+  const handleNextStep = () => {
+    setStepError("");
+
+    if (step === 1) {
+      if (!name.trim() || !phoneWa.trim() || !email.trim() || !password.trim()) {
+        setStepError("Harap lengkapi Nama, Nomor WhatsApp, Email, dan Password terlebih dahulu.");
+        return;
+      }
+      if (password.length < 6) {
+        setStepError("Password minimal harus 6 karakter.");
+        return;
+      }
+      if (!hasValidPhoto || photoError) {
+        setStepError("Harap unggah Foto Profil Resmi dengan ukuran maksimal 1 MB.");
+        return;
+      }
+      setStep(2);
+    } else if (step === 2) {
+      if (!pricePerHour || !education.trim() || !experienceYears.trim() || !location.trim()) {
+        setStepError("Harap lengkapi Tarif, Pendidikan, Pengalaman, dan Domisili Anda.");
+        return;
+      }
+      setStep(3);
+    }
+  };
+
   const handleSubmitClick = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    setStepError("");
+
+    // Jika user menekan Enter sebelum Step 3, arahkan ke step berikutnya
+    if (step < 3) {
+      handleNextStep();
+      return;
+    }
+
+    if (isSubmitting) return;
+
+    if (!bankName.trim() || !accountNumber.trim() || !accountHolder.trim()) {
+      setStepError("Harap lengkapi Nama Bank, Nomor Rekening, dan Nama Pemilik Rekening.");
+      return;
+    }
+
     setFormElement(e.currentTarget);
     setIsModalOpen(true); // Membuka popup S&K saat tombol kirim diklik
   };
 
   const handleAgreeAndSubmit = () => {
-    if (formElement) {
+    if (formElement && !isSubmitting) {
+      setIsSubmitting(true);
+      setIsModalOpen(false);
       // Menangkap seluruh data form
       const formData = new FormData(formElement);
       // Mengirimkan data langsung ke Server Action Next.js
       registerTutor(formData);
     }
   };
+
+  const combinedBankAccount =
+    bankName && accountNumber && accountHolder
+      ? `${bankName.trim()} - ${accountNumber.trim()} a.n. ${accountHolder.trim()}`
+      : "";
 
   return (
     <div className="bg-slate-50 min-h-screen font-sans text-slate-800 selection:bg-blue-600 selection:text-white overflow-x-hidden relative flex items-center justify-center py-16 px-6">
@@ -90,89 +190,185 @@ export default function JoinTutorForm({ isSuccess, errorParam }: JoinTutorFormPr
               </div>
             </div>
           ) : (
-            <form action={registerTutor} onSubmit={handleSubmitClick} encType="multipart/form-data" className="space-y-4">
-              {errorParam && (
-                <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-2xl text-xs font-bold flex items-center gap-2 shadow-2xs">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
-                  <span>
-                    {errorParam === "already_exists" 
-                      ? "Email atau Nomor WhatsApp ini sudah terdaftar! Gunakan data lain atau langsung masuk." 
-                      : errorParam === "incomplete_fields"
-                      ? "Semua kolom wajib diisi termasuk password."
-                      : decodeURIComponent(errorParam)}
-                  </span>
+            <>
+              {/* PROGRESS STEP INDIKATOR */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
+                  <span className={step >= 1 ? "text-blue-600" : ""}>1. Akun & Foto</span>
+                  <span className={step >= 2 ? "text-blue-600" : ""}>2. Profil & Tarif</span>
+                  <span className={step >= 3 ? "text-blue-600" : ""}>3. Rekening</span>
                 </div>
-              )}
-
-              <div>
-                <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Nama Lengkap & Gelar</label>
-                <input type="text" name="name" required placeholder="Contoh: Siti Rahma, S.Pd" className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:border-blue-500 focus:bg-white transition-all font-medium text-slate-800" />
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Alamat Email Aktif</label>
-                  <input type="email" name="email" required placeholder="Contoh: sitirahma@gmail.com" className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:border-blue-500 focus:bg-white transition-all font-medium text-slate-800" />
-                </div>
-                <div>
-                  <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Password (Minimal 6 Karakter)</label>
-                  <input type="password" name="password" required minLength={6} placeholder="••••••••" className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:border-blue-500 focus:bg-white transition-all font-medium text-slate-800" />
+                <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden flex gap-1">
+                  <div className={`h-full transition-all duration-300 rounded-full ${step >= 1 ? "bg-blue-600 w-1/3" : "w-0"}`} />
+                  <div className={`h-full transition-all duration-300 rounded-full ${step >= 2 ? "bg-blue-600 w-1/3" : "w-0"}`} />
+                  <div className={`h-full transition-all duration-300 rounded-full ${step >= 3 ? "bg-blue-600 w-1/3" : "w-0"}`} />
                 </div>
               </div>
 
-              <div>
-                <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Nomor Rekening</label>
-                <input type="text" name="bank_account" required placeholder="Contoh : BCA 123456789 a.n Budi" className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:border-blue-500 focus:bg-white transition-all font-medium text-slate-800" />
-              </div>
+              <form action={registerTutor} onSubmit={handleSubmitClick} encType="multipart/form-data" className="space-y-4">
+                {(errorParam || stepError) && (
+                  <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-2xl text-xs font-bold flex items-center gap-2 shadow-2xs">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+                    <span>
+                      {stepError
+                        ? stepError
+                        : errorParam === "already_exists" 
+                        ? "Email atau Nomor WhatsApp ini sudah terdaftar! Gunakan data lain atau langsung masuk." 
+                        : errorParam === "incomplete_fields"
+                        ? "Semua kolom wajib diisi termasuk password."
+                        : decodeURIComponent(errorParam || "")}
+                    </span>
+                  </div>
+                )}
 
-              <div>
-                <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Foto Profil Resmi</label>
-                <input 
-                  type="file" 
-                  name="profilePhoto" 
-                  accept="image/*" 
-                  required 
-                  className="w-full text-xs text-slate-500 file:mr-4 file:py-3 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer bg-slate-50 border border-slate-200 rounded-2xl" 
-                />
-                <p className="text-[10px] text-slate-400 mt-1.5 font-medium">Unggah foto terbaik Anda (Format JPG/PNG).</p>
-              </div>
+                {/* STEP 1: DATA DIRI, AKUN & FOTO */}
+                <div className={step === 1 ? "space-y-4 block" : "hidden"}>
+                  <div>
+                    <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Nama Lengkap & Gelar</label>
+                    <input type="text" name="name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="Contoh: Siti Rahma, S.Pd" className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:border-blue-500 focus:bg-white transition-all font-medium text-slate-800" />
+                  </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Nomor WhatsApp Aktif</label>
-                  <input type="text" name="phone_wa" required placeholder="Contoh: 081234567890" className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:border-blue-500 focus:bg-white transition-all font-medium text-slate-800" />
+                  <div>
+                    <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Nomor WhatsApp Aktif</label>
+                    <input type="text" name="phone_wa" value={phoneWa} onChange={(e) => setPhoneWa(e.target.value)} required placeholder="Contoh: 081234567890" className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:border-blue-500 focus:bg-white transition-all font-medium text-slate-800" />
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Alamat Email Aktif</label>
+                      <input type="email" name="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="Contoh: sitirahma@gmail.com" className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:border-blue-500 focus:bg-white transition-all font-medium text-slate-800" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Password (Minimal 6 Karakter)</label>
+                      <input type="password" name="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} placeholder="••••••••" className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:border-blue-500 focus:bg-white transition-all font-medium text-slate-800" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Foto Profil Resmi (Maks. 1 MB)</label>
+                    <input 
+                      type="file" 
+                      name="profilePhoto" 
+                      accept="image/*" 
+                      onChange={handlePhotoChange}
+                      required 
+                      className="w-full text-xs text-slate-500 file:mr-4 file:py-3 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer bg-slate-50 border border-slate-200 rounded-2xl" 
+                    />
+                    {photoError ? (
+                      <p className="text-xs text-red-600 mt-1.5 font-bold flex items-center gap-1">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {photoError}
+                      </p>
+                    ) : (
+                      <p className="text-[10px] text-slate-400 mt-1.5 font-medium">Unggah foto terbaik Anda (Format JPG/PNG, Maksimal 1 MB).</p>
+                    )}
+                  </div>
+
+                  <button 
+                    type="button" 
+                    onClick={handleNextStep}
+                    className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-2xl shadow-xl shadow-blue-600/20 transition-all text-sm cursor-pointer hover:-translate-y-0.5 mt-2 flex items-center justify-center gap-2"
+                  >
+                    Lanjutkan <ArrowRight className="w-4 h-4" />
+                  </button>
                 </div>
-                <div>
-                  <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Tarif / Jam (Rp)</label>
-                  <input type="number" name="price_per_hour" required placeholder="Contoh: 75000 (Tanpa titik)" className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:border-blue-500 focus:bg-white transition-all font-medium text-slate-800" />
+
+                {/* STEP 2: PROFIL MENGAJAR & TARIF */}
+                <div className={step === 2 ? "space-y-4 block" : "hidden"}>
+                  <div>
+                    <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Tarif / Jam (Rp)</label>
+                    <CurrencyInput
+                      name="price_per_hour"
+                      required
+                      placeholder="Contoh: 75.000"
+                      onValueChange={(val) => setPricePerHour(val)}
+                      className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:border-blue-500 focus:bg-white transition-all font-medium text-slate-800"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Pendidikan Terakhir / Jurusan</label>
+                      <input type="text" name="education" value={education} onChange={(e) => setEducation(e.target.value)} required placeholder="Contoh: S1 Biologi UNJ" className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:border-blue-500 focus:bg-white transition-all font-medium text-slate-800" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Pengalaman (Tahun)</label>
+                      <input type="number" name="experience_years" value={experienceYears} onChange={(e) => setExperienceYears(e.target.value)} required placeholder="Contoh: 2" className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:border-blue-500 focus:bg-white transition-all font-medium text-slate-800" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Domisili / Area Mengajar</label>
+                    <input type="text" name="location" value={location} onChange={(e) => setLocation(e.target.value)} required placeholder="Contoh: Mataram" className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:border-blue-500 focus:bg-white transition-all font-medium text-slate-800" />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Bio / Pengalaman Singkat</label>
+                    <textarea name="bio" rows={3} placeholder="Ceritakan sedikit pengalaman mengajar Anda..." className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:border-blue-500 focus:bg-white transition-all resize-none font-medium text-slate-800" />
+                  </div>
+
+                  <div className="flex items-center gap-3 mt-2">
+                    <button 
+                      type="button" 
+                      onClick={() => { setStepError(""); setStep(1); }}
+                      className="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-4 rounded-2xl transition-all text-sm cursor-pointer"
+                    >
+                      Kembali
+                    </button>
+                    <button 
+                      type="button" 
+                      onClick={handleNextStep}
+                      className="w-2/3 bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-2xl shadow-xl shadow-blue-600/20 transition-all text-sm cursor-pointer hover:-translate-y-0.5 flex items-center justify-center gap-2"
+                    >
+                      Lanjutkan <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Pendidikan Terakhir / Jurusan</label>
-                  <input type="text" name="education" required placeholder="Contoh: S1 Biologi UNJ" className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:border-blue-500 focus:bg-white transition-all font-medium text-slate-800" />
+                {/* STEP 3: REKENING PENCAIRAN (TERPISAH) */}
+                <div className={step === 3 ? "space-y-4 block" : "hidden"}>
+                  <div>
+                    <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Nama Bank</label>
+                    <input type="text" value={bankName} onChange={(e) => setBankName(e.target.value)} required placeholder="Contoh: BCA / BRI / BNI / Mandiri" className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:border-blue-500 focus:bg-white transition-all font-medium text-slate-800" />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Nomor Rekening</label>
+                    <input type="text" inputMode="numeric" value={accountNumber} onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, ""))} required placeholder="Contoh: 123456789" className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:border-blue-500 focus:bg-white transition-all font-medium text-slate-800" />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Nama Pemilik Rekening</label>
+                    <input type="text" value={accountHolder} onChange={(e) => setAccountHolder(e.target.value)} required placeholder="Contoh: Budi Santoso" className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:border-blue-500 focus:bg-white transition-all font-medium text-slate-800" />
+                  </div>
+
+                  <input type="hidden" name="bank_account" value={combinedBankAccount} />
+
+                  <div className="flex items-center gap-3 mt-2">
+                    <button 
+                      type="button" 
+                      disabled={isSubmitting}
+                      onClick={() => { setStepError(""); setStep(2); }}
+                      className="w-1/3 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 font-bold py-4 rounded-2xl transition-all text-sm cursor-pointer"
+                    >
+                      Kembali
+                    </button>
+                    <button 
+                      type="submit" 
+                      disabled={isSubmitting}
+                      className="w-2/3 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 disabled:cursor-not-allowed text-white font-bold py-4 rounded-2xl shadow-xl shadow-blue-600/20 transition-all text-sm cursor-pointer hover:-translate-y-0.5 flex items-center justify-center gap-2"
+                    >
+                      {isSubmitting ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" /> Memproses...
+                        </>
+                      ) : (
+                        "Kirim Pendaftaran Mitra"
+                      )}
+                    </button>
+                  </div>
                 </div>
-                <div>
-                  <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Pengalaman (Tahun)</label>
-                  <input type="number" name="experience_years" required placeholder="Contoh: 2" className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:border-blue-500 focus:bg-white transition-all font-medium text-slate-800" />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Domisili / Area Mengajar</label>
-                <input type="text" name="location" required placeholder="Contoh: Mataram" className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:border-blue-500 focus:bg-white transition-all font-medium text-slate-800" />
-              </div>
-
-              <div>
-                <label className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1.5 block">Bio / Pengalaman Singkat</label>
-                <textarea name="bio" rows={3} placeholder="Ceritakan sedikit pengalaman mengajar Anda..." className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none focus:border-blue-500 focus:bg-white transition-all resize-none font-medium text-slate-800" />
-              </div>
-
-              <button type="submit" className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-2xl shadow-xl shadow-blue-600/20 transition-all text-sm cursor-pointer hover:-translate-y-0.5 mt-2">
-                Kirim Pendaftaran Mitra
-              </button>
-            </form>
+              </form>
+            </>
           )}
         </div>
       </div>

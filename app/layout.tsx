@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css"; // Ini wajib agar Tailwind CSS Anda berfungsi
+import NavigationProgress from "@/components/NavigationProgress";
 
 export const metadata: Metadata = {
   title: "Temuguru - Platform Les Privat",
@@ -20,6 +21,7 @@ export default function RootLayout({
   return (
     <html lang="id">
       <body className="antialiased text-slate-800 bg-slate-50">
+        <NavigationProgress />
         {/* HANYA MENAMPILKAN KONTEN HALAMAN */}
         {children}
       </body>

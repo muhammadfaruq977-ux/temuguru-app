@@ -34,7 +34,7 @@ export default function SidebarMenu({ children }: SidebarMenuProps) {
     <div className="fixed inset-0 z-[99999] flex justify-end">
       {/* Latar Belakang Gelap (Backdrop) */}
       <div
-        className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 bg-slate-900/60 transition-opacity"
         onClick={() => setIsOpen(false)}
       />
 

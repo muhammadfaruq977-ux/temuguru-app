@@ -1,9 +1,11 @@
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Clock, Calendar, Plus, Trash2, CheckCircle2, AlertCircle } from "lucide-react";
+import { ArrowLeft, Clock, Calendar, Plus, CheckCircle2, AlertCircle } from "lucide-react";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/utils/supabase/server";
+import SubmitButton from "@/components/SubmitButton";
+import DeleteScheduleButton from "@/components/DeleteScheduleButton";
 
 // Nama hari dalam bahasa Indonesia (0 = Minggu, 1 = Senin, dst.)
 const DAYS = [
@@ -35,6 +37,27 @@ async function addSchedule(formData: FormData) {
 
   if (!start_time || !end_time) return;
 
+  // Validasi jam selesai harus lebih besar dari jam mulai
+  if (start_time >= end_time) {
+    return redirect("/tutors/dashboard/schedule?error=invalid_time");
+  }
+
+  // Pengaman jadwal dobel atau jam bentrok di hari yang sama
+  const existingSchedules = await prisma.tutorSchedule.findMany({
+    where: {
+      tutor_id: tutor.id,
+      day_of_week,
+    },
+  });
+
+  const isConflict = existingSchedules.some(
+    (s) => start_time < s.end_time && end_time > s.start_time
+  );
+
+  if (isConflict) {
+    return redirect("/tutors/dashboard/schedule?error=duplicate_schedule");
+  }
+
   await prisma.tutorSchedule.create({
     data: {
       tutor_id: tutor.id,
@@ -46,6 +69,7 @@ async function addSchedule(formData: FormData) {
   });
 
   revalidatePath("/tutors/dashboard/schedule");
+  redirect("/tutors/dashboard/schedule?success=added");
 }
 
 // SERVER ACTION: Hapus Jadwal
@@ -73,9 +97,18 @@ async function deleteSchedule(formData: FormData) {
   });
 
   revalidatePath("/tutors/dashboard/schedule");
+  redirect("/tutors/dashboard/schedule?success=deleted");
 }
 
-export default async function TutorSchedulePage() {
+export default async function TutorSchedulePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; success?: string }>;
+}) {
+  const resolvedSearchParams = await searchParams;
+  const errorParam = resolvedSearchParams?.error;
+  const successParam = resolvedSearchParams?.success;
+
   const supabase = await createClient();
   const { data: { user }, error } = await supabase.auth.getUser();
 
@@ -114,6 +147,39 @@ export default async function TutorSchedulePage() {
           <h1 className="text-2xl md:text-3xl font-black text-slate-900 tracking-tight">Atur Jadwal Ketersediaan Mengajar</h1>
           <p className="text-xs text-slate-500 font-medium">Tentukan hari dan jam operasional Anda agar siswa dapat memesan sesi dengan tepat.</p>
         </div>
+
+        {/* NOTIFIKASI PERINGATAN / SUKSES */}
+        {errorParam === "duplicate_schedule" && (
+          <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-2xl text-xs font-bold flex items-center gap-2.5 shadow-2xs">
+            <AlertCircle className="w-5 h-5 shrink-0 text-red-600" />
+            <span>
+              Jadwal tidak dapat ditambahkan! Slot hari dan jam tersebut sudah ada atau bentrok dengan jadwal Anda sebelumnya.
+            </span>
+          </div>
+        )}
+
+        {errorParam === "invalid_time" && (
+          <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-2xl text-xs font-bold flex items-center gap-2.5 shadow-2xs">
+            <AlertCircle className="w-5 h-5 shrink-0 text-red-600" />
+            <span>
+              Jam selesai harus lebih akhir daripada jam mulai. Silakan periksa kembali jam yang Anda pilih.
+            </span>
+          </div>
+        )}
+
+        {successParam === "added" && (
+          <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-4 rounded-2xl text-xs font-bold flex items-center gap-2.5 shadow-2xs">
+            <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600" />
+            <span>Slot jadwal baru berhasil ditambahkan!</span>
+          </div>
+        )}
+
+        {successParam === "deleted" && (
+          <div className="bg-slate-100 border border-slate-200 text-slate-700 p-4 rounded-2xl text-xs font-bold flex items-center gap-2.5 shadow-2xs">
+            <CheckCircle2 className="w-5 h-5 shrink-0 text-slate-600" />
+            <span>Slot jadwal berhasil dihapus.</span>
+          </div>
+        )}
 
         {/* Grid Layout: Form Tambah & List Jadwal */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -162,12 +228,12 @@ export default async function TutorSchedulePage() {
                 </div>
               </div>
 
-              <button 
-                type="submit" 
+              <SubmitButton
+                loadingText="Menyimpan..."
                 className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs py-4 rounded-2xl transition-all shadow-xl shadow-blue-600/20 flex items-center justify-center gap-1.5 cursor-pointer hover:-translate-y-0.5 mt-2"
               >
                 <Plus className="w-4 h-4" /> Simpan Slot Jadwal
-              </button>
+              </SubmitButton>
             </form>
           </div>
 
@@ -207,16 +273,12 @@ export default async function TutorSchedulePage() {
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Tersedia
                         </span>
 
-                        <form action={deleteSchedule}>
-                          <input type="hidden" name="schedule_id" value={schedule.id} />
-                          <button 
-                            type="submit" 
-                            className="p-2.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl transition-colors border border-red-100 cursor-pointer shadow-2xs"
-                            title="Hapus Jadwal"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </form>
+                        <DeleteScheduleButton
+                          scheduleId={schedule.id}
+                          dayName={dayName}
+                          timeRange={`${schedule.start_time} - ${schedule.end_time}`}
+                          deleteAction={deleteSchedule}
+                        />
                       </div>
                     </div>
                   );
